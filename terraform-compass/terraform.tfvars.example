@@ -1,0 +1,95 @@
+# ========================================
+# BASIC CONFIGURATION
+# ========================================
+
+resource_group_name = "rg-gptragztachat"
+location            = "eastus"
+
+# ========================================
+# EXISTING RESOURCES (from main infrastructure)
+# ========================================
+
+app_service_plan_name = "appplan0-pttroylcn4av2"
+key_vault_name        = "kv-pttroylcn4av2"
+storage_account_name  = "strag0pttroylcn4av2"      # Main storage for documents
+cosmos_account_name   = "dbgpt0-pttroylcn4av2"
+search_service_name   = "srch-pttroylcn4av2"
+openai_service_name   = "ai0-pttroylcn4av2"
+
+# ========================================
+# NEW FUNCTION APPS (choose unique names)
+# ========================================
+
+# Orchestrator Function
+orchestrator_function_name = "func-orch-compass-001"
+orchestrator_storage_name  = "storchcompass001"
+
+# Data Ingestion Function
+ingestion_function_name = "func-ingest-compass-001"
+ingestion_storage_name  = "stingestcompass001"
+
+# ========================================
+# RUNTIME CONFIGURATION
+# ========================================
+
+python_version = "3.11"
+
+# ========================================
+# MONITORING (get from existing resources)
+# ========================================
+
+# Get connection string with:
+# az monitor app-insights component show --app appins0-pttroylcn4av2 --resource-group rg-gptragztachat --query connectionString -o tsv
+app_insights_connection_string = "InstrumentationKey=xxx;IngestionEndpoint=https://eastus-8.in.applicationinsights.azure.com/;LiveEndpoint=https://eastus.livediagnostics.monitor.azure.com/"
+
+# Get instrumentation key with:
+# az monitor app-insights component show --app appins0-pttroylcn4av2 --resource-group rg-gptragztachat --query instrumentationKey -o tsv
+app_insights_instrumentation_key = "your-instrumentation-key-here"
+
+# ========================================
+# AZURE OPENAI CONFIGURATION
+# ========================================
+
+openai_api_version        = "2024-08-01-preview"
+chat_deployment_name      = "gpt-4o"
+embedding_deployment_name = "text-embedding-3-large"
+
+# ========================================
+# STORAGE CONFIGURATION
+# ========================================
+
+storage_container_name = "documents"
+
+# ========================================
+# COSMOS DB CONFIGURATION
+# ========================================
+
+cosmos_database_name           = "conversations"
+cosmos_conversations_container = "conversations"
+cosmos_datasources_container   = "datasources"
+
+# ========================================
+# CHUNKING CONFIGURATION
+# ========================================
+
+chunk_num_tokens    = 512
+chunk_min_size      = 256
+chunk_token_overlap = 128
+
+# ========================================
+# NETWORK CONFIGURATION (optional)
+# ========================================
+
+enable_vnet_integration = false
+# vnet_subnet_id = "/subscriptions/e822a44e-1b4b-4e02-b27b-b8f58ffadd7b/resourceGroups/rg-gptragztachat/providers/Microsoft.Network/virtualNetworks/aivnet0-pttroylcn4av2/subnets/app-integration-subnet"
+
+# ========================================
+# TAGS
+# ========================================
+
+tags = {
+  environment = "development"
+  project     = "rag-application-compass"
+  managed_by  = "terraform"
+  purpose     = "independent-functions"
+}
