@@ -1,332 +1,567 @@
-# Data Sources
+# Azure Functions - Complete Module
+# Creates two Azure Functions (Orchestrator + Data Ingestion) with RBAC
+# Provider configuration is in versions.tf
+
+# Get current client config
 data "azurerm_client_config" "current" {}
 
-# Generate unique resource token
-resource "random_string" "resource_token" {
-  length  = 13
-  special = false
-  upper   = false
+# Data sources for existing resources
+data "azurerm_resource_group" "main" {
+  name = var.resource_group_name
 }
 
-locals {
-  resource_token      = random_string.resource_token.result
-  resource_group_name = var.resource_group_name != "" ? var.resource_group_name : "rg-${var.environment_name}"
-  vnet_name           = var.vnet_name != "" ? var.vnet_name : "vnet-${var.environment_name}-${local.resource_token}"
-
-  tags = merge(
-    {
-      "azd-env-name" = var.environment_name
-    },
-    var.deployment_tags
-  )
-
-  # Resource names
-  openai_name               = "aoai-${var.environment_name}-${local.resource_token}"
-  search_name               = "srch-${var.environment_name}-${local.resource_token}"
-  storage_name              = "st${replace(var.environment_name, "-", "")}${local.resource_token}"
-  cosmos_name               = "cosmos-${var.environment_name}-${local.resource_token}"
-  keyvault_name             = "kv-${substr(local.resource_token, 0, 10)}"
-  app_insights_name         = "appi-${var.environment_name}-${local.resource_token}"
-  log_analytics_name        = "log-${var.environment_name}-${local.resource_token}"
-  app_service_plan_name     = "asp-${var.environment_name}-${local.resource_token}"
-  app_service_name          = "app-${var.environment_name}-${local.resource_token}"
-  orchestrator_func_name    = var.orchestrator_function_name != "" ? var.orchestrator_function_name : "func-orch-${var.environment_name}-${local.resource_token}"
-  data_ingestion_func_name  = var.data_ingestion_function_name != "" ? var.data_ingestion_function_name : "func-ing-${var.environment_name}-${local.resource_token}"
-  orchestrator_storage_name = "storch${replace(var.environment_name, "-", "")}${local.resource_token}"
-  ingestion_storage_name    = "sting${replace(var.environment_name, "-", "")}${local.resource_token}"
-  load_testing_name         = "lt-${var.environment_name}-${local.resource_token}"
+data "azurerm_service_plan" "main" {
+  name                = var.app_service_plan_name
+  resource_group_name = var.resource_group_name
 }
 
-# Resource Group
-resource "azurerm_resource_group" "main" {
-  name     = local.resource_group_name
-  location = var.location
-  tags     = local.tags
+data "azurerm_storage_account" "main" {
+  name                = var.storage_account_name
+  resource_group_name = var.resource_group_name
 }
 
-# Network Module
-module "network" {
-  source = "./modules/network"
-  count  = var.network_isolation ? 1 : 0
+data "azurerm_cosmosdb_account" "main" {
+  name                = var.cosmos_account_name
+  resource_group_name = var.resource_group_name
+}
 
-  resource_group_name = azurerm_resource_group.main.name
+data "azurerm_search_service" "main" {
+  name                = var.search_service_name
+  resource_group_name = var.resource_group_name
+}
+
+data "azurerm_cognitive_account" "openai" {
+  name                = var.openai_service_name
+  resource_group_name = var.resource_group_name
+}
+
+data "azurerm_cognitive_account" "ai_services" {
+  name                = var.ai_services_name
+  resource_group_name = var.resource_group_name
+}
+
+# ========================================
+# LOG ANALYTICS WORKSPACE
+# ========================================
+# Only create a new workspace if one is not provided
+# This follows the same logic as the Bicep implementation
+
+resource "azurerm_log_analytics_workspace" "functions" {
+  count = var.log_analytics_workspace_id == "" ? 1 : 0
+
+  name                = "law-aicoe-functions"
   location            = var.location
-  vnet_name           = local.vnet_name
-  vnet_address_space  = [var.vnet_address]
+  resource_group_name = var.resource_group_name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
 
-  ai_subnet_prefix              = var.ai_subnet_prefix
-  app_integration_subnet_prefix = var.app_integration_subnet_prefix
-  app_service_subnet_prefix     = var.app_service_subnet_prefix
-  database_subnet_prefix        = var.database_subnet_prefix
-  bastion_subnet_prefix         = var.bastion_subnet_prefix
-
-  tags = local.tags
-
-  depends_on = [azurerm_resource_group.main]
+  tags = var.tags
 }
 
-# Private DNS Zones Module (only when network isolation is enabled)
-module "dns" {
-  source = "./modules/dns"
-  count  = var.network_isolation ? 1 : 0
+# Reference to existing workspace (if provided)
+data "azurerm_log_analytics_workspace" "existing" {
+  count = var.log_analytics_workspace_id != "" ? 1 : 0
 
-  resource_group_name = azurerm_resource_group.main.name
-  vnet_id             = module.network[0].vnet_id
-  vnet_name           = local.vnet_name
-
-  create_blob_dns      = true
-  create_cosmos_dns    = true
-  create_keyvault_dns  = true
-  create_websites_dns  = true
-  create_cognitive_dns = true
-  create_openai_dns    = true
-  create_search_dns    = true
-
-  tags = local.tags
-
-  depends_on = [module.network]
+  name                = split("/", var.log_analytics_workspace_id)[8]
+  resource_group_name = var.resource_group_name
 }
 
-# Monitoring Module
-module "monitoring" {
-  source = "./modules/monitoring"
+# ========================================
+# APPLICATION INSIGHTS
+# ========================================
 
-  resource_group_name = azurerm_resource_group.main.name
+resource "azurerm_application_insights" "functions" {
+  name                = "appins-aicoe-functions"
   location            = var.location
-  app_insights_name   = local.app_insights_name
-  log_analytics_name  = local.log_analytics_name
+  resource_group_name = var.resource_group_name
+  application_type    = "web"
+  workspace_id        = var.log_analytics_workspace_id != "" ? data.azurerm_log_analytics_workspace.existing[0].id : azurerm_log_analytics_workspace.functions[0].id
 
-  tags = local.tags
-
-  depends_on = [azurerm_resource_group.main]
+  tags = var.tags
 }
 
-# Security Module (Key Vault)
-module "security" {
-  source = "./modules/security"
+# ========================================
+# KEY VAULT FOR FUNCTIONS
+# ========================================
 
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  key_vault_name      = local.keyvault_name
-  tenant_id           = data.azurerm_client_config.current.tenant_id
-  principal_id        = var.principal_id
+resource "azurerm_key_vault" "functions" {
+  name                       = var.key_vault_name
+  location                   = var.location
+  resource_group_name        = var.resource_group_name
+  tenant_id                  = data.azurerm_client_config.current.tenant_id
+  sku_name                   = "standard"
+  soft_delete_retention_days = 7 # Cannot be changed once set
+  purge_protection_enabled   = true
 
-  network_isolation = var.network_isolation
-  subnet_id         = var.network_isolation ? module.network[0].ai_subnet_id : null
+  enable_rbac_authorization = false
 
-  reuse_keyvault                   = var.reuse_keyvault
-  existing_keyvault_resource_group = var.existing_keyvault_resource_group
-  existing_keyvault_name           = var.existing_keyvault_name
+  network_acls {
+    bypass         = "AzureServices"
+    default_action = "Allow"
+  }
 
-  tags = local.tags
-
-  depends_on = [azurerm_resource_group.main]
+  tags = var.tags
 }
 
-# Storage Module
-module "storage" {
-  source = "./modules/storage"
+# Key Vault Access Policy for Deployment User (from current client)
+resource "azurerm_key_vault_access_policy" "deployment_user_current" {
+  key_vault_id = azurerm_key_vault.functions.id
+  tenant_id    = data.azurerm_client_config.current.tenant_id
+  object_id    = data.azurerm_client_config.current.object_id
 
-  resource_group_name  = azurerm_resource_group.main.name
-  location             = var.location
-  storage_account_name = local.storage_name
-  container_name       = var.azure_storage_container
+  secret_permissions = [
+    "Get",
+    "List",
+    "Set",
+    "Delete",
+    "Purge",
+    "Recover"
+  ]
 
-  network_isolation = var.network_isolation
-  subnet_ids        = var.network_isolation ? [module.network[0].ai_subnet_id] : []
+  certificate_permissions = [
+    "Get",
+    "List",
+    "Create",
+    "Update",
+    "Delete",
+    "Purge"
+  ]
 
-  reuse_storage                   = var.reuse_storage
-  existing_storage_resource_group = var.existing_storage_resource_group
-  existing_storage_name           = var.existing_storage_name
-
-  tags = local.tags
-
-  depends_on = [azurerm_resource_group.main]
-}
-
-# AI Services Module (Azure OpenAI)
-module "ai_services" {
-  source = "./modules/ai"
-
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  openai_name         = local.openai_name
-  key_vault_id        = module.security.key_vault_id
-
-  chat_gpt_deployment_name = var.chat_gpt_deployment_name
-  chat_gpt_model_name      = var.chat_gpt_model_name
-  chat_gpt_model_version   = var.chat_gpt_model_version
-  chat_gpt_model_capacity  = var.chat_gpt_model_capacity
-
-  embedding_deployment_name = var.embedding_deployment_name
-  embedding_model_name      = var.embedding_model_name
-  embedding_model_version   = var.embedding_model_version
-  embedding_model_capacity  = var.embedding_model_capacity
-
-  network_isolation = var.network_isolation
-  subnet_id         = var.network_isolation ? module.network[0].ai_subnet_id : null
-
-  reuse_aoai                   = var.reuse_aoai
-  existing_aoai_resource_group = var.existing_aoai_resource_group
-  existing_aoai_name           = var.existing_aoai_name
-
-  tags = local.tags
-
-  depends_on = [module.security]
-}
-
-# AI Search Module
-module "search" {
-  source = "./modules/search"
-
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  search_name         = local.search_name
-  sku_name            = var.azure_search_sku
-  semantic_search     = var.search_semantic_search
-  key_vault_id        = module.security.key_vault_id
-
-  network_isolation = var.network_isolation
-  subnet_id         = var.network_isolation ? module.network[0].ai_subnet_id : null
-
-  reuse_search                   = var.reuse_search
-  existing_search_resource_group = var.existing_search_resource_group
-  existing_search_name           = var.existing_search_name
-
-  tags = local.tags
-
-  depends_on = [module.security]
-}
-
-# Database Module (Cosmos DB)
-module "database" {
-  source = "./modules/database"
-
-  resource_group_name     = azurerm_resource_group.main.name
-  location                = var.location
-  cosmos_account_name     = local.cosmos_name
-  cosmos_database_name    = var.azure_cosmos_database_name
-  conversations_container = var.azure_cosmos_container_name
-  datasources_container   = var.azure_cosmos_datasource_container_name
-  key_vault_id            = module.security.key_vault_id
-
-  network_isolation = var.network_isolation
-  subnet_id         = var.network_isolation ? module.network[0].database_subnet_id : null
-
-  reuse_cosmos                   = var.reuse_cosmos
-  existing_cosmos_resource_group = var.existing_cosmos_resource_group
-  existing_cosmos_name           = var.existing_cosmos_name
-
-  tags = local.tags
-
-  depends_on = [module.security]
-}
-
-# Compute Module (App Service Plan, Function Apps, Web App)
-module "compute" {
-  source = "./modules/compute"
-
-  resource_group_name          = azurerm_resource_group.main.name
-  location                     = var.location
-  app_service_plan_name        = local.app_service_plan_name
-  app_service_plan_sku         = var.app_service_sku_name
-  app_service_name             = local.app_service_name
-  orchestrator_function_name   = local.orchestrator_func_name
-  data_ingestion_function_name = local.data_ingestion_func_name
-  orchestrator_storage_name    = local.orchestrator_storage_name
-  ingestion_storage_name       = local.ingestion_storage_name
-
-  functions_runtime         = var.functions_runtime
-  functions_runtime_version = var.functions_runtime_version
-
-  app_insights_connection_string   = module.monitoring.app_insights_connection_string
-  app_insights_instrumentation_key = module.monitoring.app_insights_instrumentation_key
-
-  openai_endpoint      = module.ai_services.openai_endpoint
-  openai_api_version   = "2024-02-01"
-  search_endpoint      = module.search.search_endpoint
-  storage_account_name = module.storage.storage_account_name
-  cosmos_endpoint      = module.database.cosmos_endpoint
-  cosmos_database_name = var.azure_cosmos_database_name
-  key_vault_uri        = module.security.key_vault_uri
-
-  chat_gpt_deployment_name  = var.chat_gpt_deployment_name
-  embedding_deployment_name = var.embedding_deployment_name
-  chunk_num_tokens          = var.chunk_num_tokens
-  chunk_min_size            = var.chunk_min_size
-  chunk_token_overlap       = var.chunk_token_overlap
-
-  network_isolation         = var.network_isolation
-  app_integration_subnet_id = var.network_isolation ? module.network[0].app_integration_subnet_id : null
-  app_service_subnet_id     = var.network_isolation ? module.network[0].app_service_subnet_id : null
-
-  tags = local.tags
-
-  depends_on = [
-    module.monitoring,
-    module.ai_services,
-    module.search,
-    module.storage,
-    module.database
+  key_permissions = [
+    "Get",
+    "List",
+    "Create",
+    "Update",
+    "Delete",
+    "Purge"
   ]
 }
 
-# Load Testing Module (Optional)
-module "load_testing" {
-  source = "./modules/loadtesting"
-  count  = var.provision_load_testing ? 1 : 0
+# Note: Principal user access policy already exists - managed outside Terraform
 
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  load_testing_name   = local.load_testing_name
+# ========================================
+# KEY VAULT SECRETS
+# Note: Secrets are managed manually, not created by Terraform
+# Required secrets:
+# - blob-storage-connection-string
+# - cosmos-db-connection-string
+# - queue-connection-string
+# ========================================
 
-  tags = local.tags
+# ========================================
+# STORAGE ACCOUNTS FOR FUNCTIONS
+# ========================================
+# Note: shared_access_key_enabled is kept true for now to avoid Terraform provider issues
+# The Functions will use Managed Identity for authentication
 
-  depends_on = [azurerm_resource_group.main]
+resource "azurerm_storage_account" "orchestrator" {
+  name                      = var.orchestrator_storage_name
+  resource_group_name       = var.resource_group_name
+  location                  = var.location
+  account_tier              = "Standard"
+  account_replication_type  = "LRS"
+  shared_access_key_enabled = true # Keep enabled to avoid provider refresh issues
+
+  tags = var.tags
 }
 
-# VM Module (Optional)
-module "vm" {
-  source = "./modules/vm"
-  count  = var.deploy_vm ? 1 : 0
+resource "azurerm_storage_account" "ingestion" {
+  name                      = var.ingestion_storage_name
+  resource_group_name       = var.resource_group_name
+  location                  = var.location
+  account_tier              = "Standard"
+  account_replication_type  = "LRS"
+  shared_access_key_enabled = true # Keep enabled to avoid provider refresh issues
 
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  vm_name             = "vm-dsvm-${var.environment_name}"
-  vm_size             = var.vm_size
-  admin_username      = var.vm_admin_username
-  admin_password      = var.vm_admin_password
-
-  subnet_id    = var.network_isolation ? module.network[0].bastion_subnet_id : null
-  key_vault_id = module.security.key_vault_id
-
-  tags = local.tags
-
-  depends_on = [module.network, module.security]
+  tags = var.tags
 }
 
-# RBAC Assignments
-module "rbac" {
-  source = "./modules/security/rbac"
+# ========================================
+# ORCHESTRATOR FUNCTION APP
+# ========================================
 
-  principal_id = var.principal_id
+resource "azurerm_linux_function_app" "orchestrator" {
+  name                          = var.orchestrator_function_name
+  location                      = var.location
+  resource_group_name           = var.resource_group_name
+  service_plan_id               = data.azurerm_service_plan.main.id
+  storage_account_name          = azurerm_storage_account.orchestrator.name
+  storage_uses_managed_identity = true
 
-  openai_id    = module.ai_services.openai_id
-  search_id    = module.search.search_id
-  storage_id   = module.storage.storage_account_id
-  cosmos_id    = module.database.cosmos_account_id
-  key_vault_id = module.security.key_vault_id
+  ftp_publish_basic_authentication_enabled       = true
+  webdeploy_publish_basic_authentication_enabled = true
 
-  orchestrator_principal_id   = module.compute.orchestrator_function_principal_id
-  data_ingestion_principal_id = module.compute.data_ingestion_function_principal_id
-  app_service_principal_id    = module.compute.app_service_principal_id
+  identity {
+    type = "SystemAssigned"
+  }
 
-  depends_on = [
-    module.ai_services,
-    module.search,
-    module.storage,
-    module.database,
-    module.security,
-    module.compute
+  site_config {
+    always_on = true
+
+    application_stack {
+      python_version = var.python_version
+    }
+
+    cors {
+      allowed_origins = ["https://portal.azure.com", "https://ms.portal.azure.com", "*"]
+    }
+
+    dynamic "ip_restriction" {
+      for_each = var.enable_vnet_integration && var.vnet_subnet_id != null ? [1] : []
+      content {
+        action                    = "Allow"
+        virtual_network_subnet_id = var.vnet_subnet_id
+        priority                  = 100
+        name                      = "AllowVNet"
+      }
+    }
+  }
+
+  app_settings = {
+    # Functions Runtime
+    FUNCTIONS_EXTENSION_VERSION    = "~4"
+    FUNCTIONS_WORKER_RUNTIME       = "python"
+    BUILD_FLAGS                    = "UseExpressBuild"
+    ENABLE_ORYX_BUILD              = "true"
+    SCM_DO_BUILD_DURING_DEPLOYMENT = "1"
+
+    # Monitoring
+    APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.functions.connection_string
+    APPINSIGHTS_INSTRUMENTATIONKEY        = azurerm_application_insights.functions.instrumentation_key
+    WEBSITE_HTTPLOGGING_RETENTION_DAYS    = var.orchestrator_http_logging_retention_days
+
+    # API Configuration
+    API_PREFIX           = var.orchestrator_api_prefix
+    API_TITLE            = var.orchestrator_api_title
+    API_VERSION          = var.orchestrator_api_version
+    APP_SERVICE_BASE_URL = "https://${var.orchestrator_function_name}.azurewebsites.net"
+    ENVIRONMENT          = var.orchestrator_environment
+    LOG_LEVEL            = var.orchestrator_log_level
+
+    # Azure OpenAI (using Managed Identity)
+    AZURE_OPENAI_ENDPOINT             = data.azurerm_cognitive_account.openai.endpoint
+    AZURE_OPENAI_API_VERSION          = var.openai_api_version
+    AZURE_OPENAI_CHAT_DEPLOYMENT      = var.chat_deployment_name
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT = var.embedding_deployment_name
+    EMBEDDING_DIMENSIONS              = "3072"
+
+    # Azure AI Search (using Managed Identity)
+    AZURE_SEARCH_ENDPOINT     = "https://${data.azurerm_search_service.main.name}.search.windows.net"
+    AZURE_SEARCH_INDEX_SUFFIX = ""
+
+    # Storage (using Managed Identity for AzureWebJobsStorage)
+    # Note: WEBSITE_CONTENTAZUREFILECONNECTIONSTRING kept with access key for compatibility
+    AZURE_STORAGE_CONNECTION_STRING          = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/blob-storage-connection-string/)"
+    AZURE_STORAGE_CONTAINER_NAME             = var.image_container_name
+    AzureWebJobsStorage__accountName         = azurerm_storage_account.orchestrator.name
+    AzureWebJobsStorage__credential          = "managedidentity"
+    WEBSITE_CONTENTAZUREFILECONNECTIONSTRING = "DefaultEndpointsProtocol=https;AccountName=${azurerm_storage_account.orchestrator.name};AccountKey=${azurerm_storage_account.orchestrator.primary_access_key};EndpointSuffix=core.windows.net"
+    WEBSITE_CONTENTSHARE                     = "${var.orchestrator_function_name}-content"
+
+    # Cosmos DB
+    COSMOS_DB_CONNECTION_STRING = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/cosmos-db-connection-string/)"
+    COSMOS_DB_DATABASE_NAME     = var.orchestrator_cosmos_history_database
+    COSMOS_DB_COLLECTION_NAME   = var.orchestrator_cosmos_history_collection
+
+    # Key Vault
+    AZURE_KEYVAULT_URL   = azurerm_key_vault.functions.vault_uri
+    USE_KEYVAULT         = var.orchestrator_use_keyvault
+    USE_MANAGED_IDENTITY = var.orchestrator_use_managed_identity
+
+    # Search Configuration
+    DEFAULT_TOP_K          = var.orchestrator_default_top_k
+    MAX_TOP_K              = var.orchestrator_max_top_k
+    SEARCH_SCORE_THRESHOLD = var.orchestrator_search_score_threshold
+
+    # LLM Configuration
+    TEMPERATURE         = var.orchestrator_temperature
+    MAX_TOKENS_RESPONSE = var.orchestrator_max_tokens_response
+
+    # History Configuration
+    ENABLE_HISTORY       = var.orchestrator_enable_history
+    MAX_HISTORY_MESSAGES = var.orchestrator_max_history_messages
+
+    # CORS Configuration
+    ENABLE_CORS  = var.orchestrator_enable_cors
+    CORS_ORIGINS = var.orchestrator_cors_origins
+
+    # Container Configuration
+    WEBSITES_PORT                       = var.orchestrator_websites_port
+    WEBSITES_ENABLE_APP_SERVICE_STORAGE = var.orchestrator_enable_app_service_storage
+    WEBSITES_CONTAINER_START_TIME_LIMIT = var.orchestrator_container_start_time_limit
+    XDG_CACHE_HOME                      = var.orchestrator_xdg_cache_home
+
+    # Build Configuration
+    SCM_DO_BUILD_DURING_DEPLOYMENT = "false"
+    ENABLE_ORYX_BUILD              = "false"
+    WEBSITE_RUN_FROM_PACKAGE       = "1"
+  }
+
+  virtual_network_subnet_id = var.enable_vnet_integration ? var.vnet_subnet_id : null
+
+  tags = var.tags
+}
+
+# ========================================
+# DATA INGESTION FUNCTION APP
+# ========================================
+
+resource "azurerm_linux_function_app" "ingestion" {
+  name                          = var.ingestion_function_name
+  location                      = var.location
+  resource_group_name           = var.resource_group_name
+  service_plan_id               = data.azurerm_service_plan.main.id
+  storage_account_name          = azurerm_storage_account.ingestion.name
+  storage_uses_managed_identity = true
+
+  ftp_publish_basic_authentication_enabled       = true
+  webdeploy_publish_basic_authentication_enabled = true
+
+  identity {
+    type = "SystemAssigned"
+  }
+
+  site_config {
+    always_on = true
+
+    application_stack {
+      python_version = var.python_version
+    }
+
+    dynamic "ip_restriction" {
+      for_each = var.enable_vnet_integration && var.vnet_subnet_id != null ? [1] : []
+      content {
+        action                    = "Allow"
+        virtual_network_subnet_id = var.vnet_subnet_id
+        priority                  = 100
+        name                      = "AllowVNet"
+      }
+    }
+  }
+
+  app_settings = {
+    # Application Information
+    APP_NAME    = var.ingestion_function_name
+    APP_VERSION = var.ingestion_app_version
+    ENVIRONMENT = var.environment
+
+    # Application Insights
+    APPLICATIONINSIGHTS_CONNECTION_STRING   = azurerm_application_insights.functions.connection_string
+    APPINSIGHTS_INSTRUMENTATIONKEY          = azurerm_application_insights.functions.instrumentation_key
+    APPLICATIONINSIGHTS_ENABLE_LIVE_METRICS = "true"
+
+    # Azure OpenAI
+    AZURE_OPENAI_ENDPOINT             = data.azurerm_cognitive_account.openai.endpoint
+    AZURE_OPENAI_API_VERSION          = var.openai_api_version
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT = "text-embedding"
+    EMBEDDING_DIMENSIONS              = "3072"
+    AZURE_OPENAI_USE_MANAGED_IDENTITY = "true"
+
+    # Azure AI Search
+    AZURE_SEARCH_ENDPOINT             = "https://${data.azurerm_search_service.main.name}.search.windows.net"
+    AZURE_SEARCH_INDEX_NAME           = var.search_index_name
+    AZURE_SEARCH_INDEX_SUFFIX         = var.search_index_suffix
+    AZURE_SEARCH_USE_MANAGED_IDENTITY = "true"
+
+    # Azure Document Intelligence (using AI Services multi-service with Managed Identity)
+    AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT             = data.azurerm_cognitive_account.ai_services.endpoint
+    AZURE_DOCUMENT_INTELLIGENCE_USE_MANAGED_IDENTITY = "true"
+    DOCINT_API_VERSION                               = "2024-11-30"
+
+    # Azure Storage (using Managed Identity)
+    AzureWebJobsDashboard__accountName = azurerm_storage_account.ingestion.name
+    AzureWebJobsStorage__accountName   = azurerm_storage_account.ingestion.name
+    AzureWebJobsStorage__credential    = "managedidentity"
+    BLOB_STORAGE_CONNECTION_STRING     = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/blob-storage-connection-string/)"
+    BLOB_TRIGGER_CONNECTION            = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/blob-storage-connection-string/)"
+    QUEUE_CONNECTION_STRING            = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/queue-connection-string/)"
+
+    # Cosmos DB
+    COSMOS_DB_CONNECTION_STRING = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault.functions.vault_uri}secrets/cosmos-db-connection-string/)"
+    COSMOS_DB_DATABASE_NAME     = var.cosmos_ingestion_database_name
+    COSMOS_DB_COLLECTION_NAME   = var.cosmos_ingestion_collection_name
+
+    # Key Vault
+    AZURE_KEY_VAULT_URL = azurerm_key_vault.functions.vault_uri
+    USE_KEY_VAULT       = "true"
+
+    # Functions Configuration
+    FUNCTIONS_EXTENSION_VERSION     = "~4"
+    FUNCTIONS_WORKER_RUNTIME        = "python"
+    AzureWebJobsFeatureFlags        = "EnableWorkerIndexing"
+    PYTHON_ENABLE_WORKER_EXTENSIONS = "1"
+
+    # Queue Configuration
+    PROCESSING_QUEUE_NAME = var.processing_queue_name
+
+    # Image Processing
+    IMAGE_CONTAINER_NAME = var.image_container_name
+    IMAGE_STORAGE_FORMAT = var.image_storage_format
+    IMAGE_JPEG_QUALITY   = tostring(var.image_jpeg_quality)
+    IMAGE_MAX_DIMENSION  = tostring(var.image_max_dimension)
+
+    # Feature Flags
+    ENABLE_AUTO_INDEXING     = tostring(var.enable_auto_indexing)
+    ENABLE_IMAGE_EXTRACTION  = tostring(var.enable_image_extraction)
+    ENABLE_VECTOR_SEARCH     = tostring(var.enable_vector_search)
+    ENABLE_TELEMETRY         = tostring(var.enable_telemetry)
+    WARN_ON_MISSING_METADATA = tostring(var.warn_on_missing_metadata)
+
+    # Retry Configuration
+    MAX_RETRY_ATTEMPTS  = tostring(var.max_retry_attempts)
+    RETRY_DELAY_SECONDS = tostring(var.retry_delay_seconds)
+
+    # Build Configuration
+    SCM_DO_BUILD_DURING_DEPLOYMENT = "false"
+    ENABLE_ORYX_BUILD              = "false"
+    WEBSITE_RUN_FROM_PACKAGE       = "1"
+  }
+
+  virtual_network_subnet_id = var.enable_vnet_integration ? var.vnet_subnet_id : null
+
+  tags = var.tags
+}
+
+# ========================================
+# RBAC - ORCHESTRATOR FUNCTION
+# ========================================
+
+# Orchestrator - OpenAI Access
+resource "azurerm_role_assignment" "orchestrator_openai" {
+  scope                = data.azurerm_cognitive_account.openai.id
+  role_definition_name = "Cognitive Services OpenAI User"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+# Orchestrator - Search Reader Access
+resource "azurerm_role_assignment" "orchestrator_search" {
+  scope                = data.azurerm_search_service.main.id
+  role_definition_name = "Search Index Data Reader"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+# Orchestrator - Storage Blob Reader Access (na storage de ingestão onde estão os documentos)
+resource "azurerm_role_assignment" "orchestrator_storage" {
+  scope                = azurerm_storage_account.ingestion.id
+  role_definition_name = "Storage Blob Data Reader"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+# Orchestrator - Cosmos DB Access
+# NOTE: Using connection string from Key Vault instead of RBAC
+# Connection string is configured in app_settings: COSMOS_DB_CONNECTION_STRING
+
+# Orchestrator - Key Vault Access
+resource "azurerm_key_vault_access_policy" "orchestrator" {
+  key_vault_id = azurerm_key_vault.functions.id
+  tenant_id    = data.azurerm_client_config.current.tenant_id
+  object_id    = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+
+  secret_permissions = [
+    "Get",
+    "List"
   ]
 }
+
+# Orchestrator - Own Storage Account Access (for AzureWebJobsStorage)
+resource "azurerm_role_assignment" "orchestrator_own_storage_blob" {
+  scope                = azurerm_storage_account.orchestrator.id
+  role_definition_name = "Storage Blob Data Owner"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "orchestrator_own_storage_queue" {
+  scope                = azurerm_storage_account.orchestrator.id
+  role_definition_name = "Storage Queue Data Contributor"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "orchestrator_own_storage_table" {
+  scope                = azurerm_storage_account.orchestrator.id
+  role_definition_name = "Storage Table Data Contributor"
+  principal_id         = azurerm_linux_function_app.orchestrator.identity[0].principal_id
+}
+
+# ========================================
+# RBAC - DATA INGESTION FUNCTION
+# ========================================
+
+# Ingestion - OpenAI Access
+resource "azurerm_role_assignment" "ingestion_openai" {
+  scope                = data.azurerm_cognitive_account.openai.id
+  role_definition_name = "Cognitive Services OpenAI User"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# Ingestion - Search Contributor Access
+resource "azurerm_role_assignment" "ingestion_search_index" {
+  scope                = data.azurerm_search_service.main.id
+  role_definition_name = "Search Index Data Contributor"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# Ingestion - Search Service Contributor Access (para gerenciar índices)
+resource "azurerm_role_assignment" "ingestion_search_service" {
+  scope                = data.azurerm_search_service.main.id
+  role_definition_name = "Search Service Contributor"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# Ingestion - Storage Blob Contributor Access (na storage de ingestão onde estão os documentos)
+resource "azurerm_role_assignment" "ingestion_storage" {
+  scope                = azurerm_storage_account.ingestion.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# Ingestion - Cosmos DB Access
+# NOTE: Using connection string from Key Vault instead of RBAC
+# Connection string is configured in app_settings: COSMOS_DB_CONNECTION_STRING
+
+# Ingestion - Document Intelligence Access (AI Services multi-service)
+resource "azurerm_role_assignment" "ingestion_document_intelligence" {
+  scope                = data.azurerm_cognitive_account.ai_services.id
+  role_definition_name = "Cognitive Services User"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# Ingestion - Key Vault Access
+resource "azurerm_key_vault_access_policy" "ingestion" {
+  key_vault_id = azurerm_key_vault.functions.id
+  tenant_id    = data.azurerm_client_config.current.tenant_id
+  object_id    = azurerm_linux_function_app.ingestion.identity[0].principal_id
+
+  secret_permissions = [
+    "Get",
+    "List"
+  ]
+}
+
+# Ingestion - Own Storage Account Access (for AzureWebJobsStorage)
+resource "azurerm_role_assignment" "ingestion_own_storage_blob" {
+  scope                = azurerm_storage_account.ingestion.id
+  role_definition_name = "Storage Blob Data Owner"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "ingestion_own_storage_queue" {
+  scope                = azurerm_storage_account.ingestion.id
+  role_definition_name = "Storage Queue Data Contributor"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "ingestion_own_storage_table" {
+  scope                = azurerm_storage_account.ingestion.id
+  role_definition_name = "Storage Table Data Contributor"
+  principal_id         = azurerm_linux_function_app.ingestion.identity[0].principal_id
+}
+
+# ========================================
+# STORAGE, EVENT GRID & QUEUES
+# Resources defined in storage.tf
+# ========================================
+
+# ========================================
+# MONITORING & ALERTS  
+# Resources defined in alerts.tf
+# ========================================

@@ -1,139 +1,186 @@
-# ============================================
-# TERRAFORM PARA INFRAESTRUTURA EXISTENTE
-# Resource Group: rg-gptragztachat
-# Token: pttroylcn4av2
-# ============================================
+# ========================================
+# BASIC CONFIGURATION
+# ========================================
 
-environment_name = "gptragztachat"
-location         = "eastus"
-principal_id     = "b99e1475-3769-42d2-aa8b-4855b40d4c8d"
+resource_group_name = "rg-gptragztachat"
+location            = "westus3"
 
-network_isolation             = true
-vnet_address                  = "10.0.0.0/23"
-ai_subnet_prefix              = "10.0.0.0/26"
-app_integration_subnet_prefix = "10.0.0.128/26"
-app_service_subnet_prefix     = "10.0.0.192/26"
-database_subnet_prefix        = "10.0.1.0/26"
-bastion_subnet_prefix         = "10.0.0.64/26"
+# Principal ID for Key Vault access (get with: az ad signed-in-user show --query id -o tsv)
+principal_id = "b99e1475-3769-42d2-aa8b-4855b40d4c8d"
 
-reuse_aoai                   = true
-existing_aoai_resource_group = "rg-gptragztachat"
-existing_aoai_name           = "oai0-pttroylcn4av2"
+# ========================================
+# LOG ANALYTICS WORKSPACE (REUSE EXISTING)
+# ========================================
 
-chat_gpt_deployment_name       = "chat"
-chat_gpt_model_name            = "gpt-4"
-chat_gpt_model_version         = "turbo-2024-04-09"
-chat_gpt_model_capacity        = 40
-chat_gpt_model_deployment_type = "GlobalStandard"
+# Reuse existing Log Analytics Workspace instead of creating a new one
+log_analytics_workspace_id = "/subscriptions/e822a44e-1b4b-4e02-b27b-b8f58ffadd7b/resourceGroups/rg-gptragztachat/providers/Microsoft.OperationalInsights/workspaces/appins0-pttroylcn4av2-law"
 
-embedding_deployment_name = "embedding"
-embedding_model_name      = "text-embedding-ada-002"
-embedding_model_version   = "2"
-embedding_model_capacity  = 40
-embedding_deployment_type = "Standard"
-embedding_vector_size     = 3072
+# ========================================
+# EXISTING RESOURCES (from main infrastructure)
+# ========================================
 
-openai_api_version           = "2024-10-21"
-chat_gpt_llm_monitoring      = true
-doc_intelligence_api_version = "2024-11-30"
+app_service_plan_name = "appplan0-pttroylcn4av2"
+storage_account_name  = "strag0pttroylcn4av2" # Main storage for documents
+cosmos_account_name   = "dbgpt0-pttroylcn4av2"
+search_service_name   = "search0-pttroylcn4av2"
+openai_service_name   = "oai0-pttroylcn4av2"
+ai_services_name      = "ai0-pttroylcn4av2"
 
-reuse_search                   = true
-existing_search_resource_group = "rg-gptragztachat"
-existing_search_name           = "search0-pttroylcn4av2"
+# ========================================
+# NEW RESOURCES (will be created)
+# ========================================
 
-azure_search_sku            = "standard"
-search_semantic_search      = "free"
-search_analyzer_name        = "standard"
-use_semantic_reranking      = false
-search_index_name           = "ragindex"
-search_api_version          = "2024-07-01"
-search_index_interval       = "PT1H"
-search_use_managed_identity = false
-retrieval_approach          = "hybrid"
+# New Key Vault for the functions
+key_vault_name = "kv-aicoe-001"
 
-reuse_storage                   = true
-existing_storage_resource_group = "rg-gptragztachat"
-existing_storage_name           = "strag0pttroylcn4av2"
+# Orchestrator Function
+orchestrator_function_name = "func-orch-aicoe-001"
+orchestrator_storage_name  = "storchaicoe001"
 
-azure_storage_container  = "documents"
-storage_images_container = "documents-images"
-storage_nl2sql_container = "nl2sql"
+# Data Ingestion Function
+ingestion_function_name = "func-ingest-aicoe-001"
+ingestion_storage_name  = "stingestaicoe001"
 
-reuse_cosmos                   = true
-existing_cosmos_resource_group = "rg-gptragztachat"
-existing_cosmos_name           = "dbgpt0-pttroylcn4av2"
+# ========================================
+# RUNTIME CONFIGURATION
+# ========================================
 
-azure_cosmos_database_name             = "conversations"
-azure_cosmos_container_name            = "conversations"
-azure_cosmos_datasource_container_name = "datasources"
+python_version = "3.12"
 
-reuse_keyvault                   = true
-existing_keyvault_resource_group = "rg-gptragztachat"
-existing_keyvault_name           = "kv-pttroylcn4av2"
+# ========================================
+# ORCHESTRATOR CONFIGURATION
+# ========================================
 
-reuse_vnet                   = true
-existing_vnet_resource_group = "rg-gptragztachat"
-existing_vnet_name           = "aivnet0-pttroylcn4av2"
+orchestrator_api_prefix                  = "/api"
+orchestrator_api_title                   = "Orchestrator API"
+orchestrator_api_version                 = "1.0.0"
+orchestrator_cors_origins                = "*"
+orchestrator_enable_cors                 = "true"
+orchestrator_enable_history              = "true"
+orchestrator_cosmos_history_collection   = "conversations"
+orchestrator_cosmos_history_database     = "aicoeconversations"
+orchestrator_default_top_k               = "5"
+orchestrator_max_top_k                   = "20"
+orchestrator_search_score_threshold      = "0.7"
+orchestrator_temperature                 = "0.7"
+orchestrator_max_tokens_response         = "1000"
+orchestrator_max_history_messages        = "10"
+orchestrator_log_level                   = "INFO"
+orchestrator_websites_port               = "8000"
+orchestrator_http_logging_retention_days = "3"
+orchestrator_container_start_time_limit  = "600"
+orchestrator_use_keyvault                = "true"
+orchestrator_use_managed_identity        = "true"
+orchestrator_environment                 = "azure"
+orchestrator_enable_app_service_storage  = "false"
+orchestrator_xdg_cache_home              = "/tmp/.cache"
 
-reuse_app_service_plan                   = true
-existing_app_service_plan_resource_group = "rg-gptragztachat"
-existing_app_service_plan_name           = "appplan0-pttroylcn4av2"
+# ========================================
+# AZURE OPENAI CONFIGURATION
+# ========================================
 
-app_service_sku_name = "P1v3"
+openai_api_version        = "2024-08-01-preview"
+chat_deployment_name      = "chat"
+embedding_deployment_name = "text-embedding"
 
-reuse_app_service                   = true
-existing_app_service_resource_group = "rg-gptragztachat"
-existing_app_service_name           = "webgpt0-pttroylcn4av2"
+# ========================================
+# COSMOS DB CONFIGURATION
+# ========================================
 
-app_service_runtime_version = "3.12"
+# Cosmos DB for Ingestion
+cosmos_ingestion_database_name   = "aicoeingestor"
+cosmos_ingestion_collection_name = "ProcessingJobs"
 
-reuse_orchestrator_function                   = true
-existing_orchestrator_function_resource_group = "rg-gptragztachat"
-existing_orchestrator_function_name           = "fnorch0-pttroylcn4av2"
+# ========================================
+# AZURE AI SEARCH CONFIGURATION
+# ========================================
 
-reuse_data_ingestion_function                   = true
-existing_data_ingestion_function_resource_group = "rg-gptragztachat"
-existing_data_ingestion_function_name           = "fninges0-pttroylcn4av2"
+search_index_name   = "yamaha-manuals-index"
+search_index_suffix = ""
 
-functions_runtime         = "python"
-functions_runtime_version = "3.11"
+# ========================================
+# MONITORING CONFIGURATION
+# ========================================
 
-reuse_orchestrator_storage                   = true
-existing_orchestrator_storage_resource_group = "rg-gptragztachat"
-existing_orchestrator_storage_name           = "strag0pttroylcn4av2orc"
+enable_monitoring = true
+alert_email       = "your-email@example.com"
+alert_webhook_url = "" # Optional: Teams/Slack webhook
+project_name      = "aicoe-rag"
 
-reuse_data_ingestion_storage                   = true
-existing_data_ingestion_storage_resource_group = "rg-gptragztachat"
-existing_data_ingestion_storage_name           = "strag0pttroylcn4av2ing"
+# ========================================
+# STORAGE CONTAINERS
+# Format: <business_unit>-<category>
+# ========================================
 
-reuse_app_insights                   = true
-existing_app_insights_resource_group = "rg-gptragztachat"
-existing_app_insights_name           = "appins0-pttroylcn4av2"
+storage_containers = [
+  "motorcycles-accessory-installation-guide",
+  "motorcycles-owner-manuals",
+  "motorcycles-service-manuals",
+  "motorcycles-technical-bulletins"
+]
 
-reuse_log_analytics                = true
-existing_log_analytics_resource_id = "/subscriptions/e822a44e-1b4b-4e02-b27b-b8f58ffadd7b/resourceGroups/rg-gptragztachat/providers/Microsoft.OperationalInsights/workspaces/appins0-pttroylcn4av2-law"
+# ========================================
+# IMAGE PROCESSING CONFIGURATION
+# ========================================
 
-reuse_ai_services                   = true
-existing_ai_services_resource_group = "rg-gptragztachat"
-existing_ai_services_name           = "ai0-pttroylcn4av2"
+image_container_name        = "aicoe-images"
+image_processing_queue_name = "image-processing-aicoe"
+image_storage_format        = "JPEG"
+image_jpeg_quality          = 60
+image_max_dimension         = 800
 
-orchestrator_messages_language = "en"
-speech_recognition_language    = "en-US"
-speech_synthesis_language      = "en-US"
-speech_synthesis_voice_name    = "en-US-RyanMultilingualNeural"
+# ========================================
+# TEXT PROCESSING CONFIGURATION
+# ========================================
+
+text_processing_queue_name = "text-processing-aicoe"
+
+# ========================================
+# APPLICATION CONFIGURATION
+# ========================================
+
+ingestion_app_version = "1.0.0"
+environment           = "production"
+
+# ========================================
+# FEATURE FLAGS
+# ========================================
+
+enable_auto_indexing     = true
+enable_image_extraction  = true
+enable_vector_search     = true
+enable_telemetry         = true
+warn_on_missing_metadata = true
+
+# ========================================
+# RETRY CONFIGURATION
+# ========================================
+
+max_retry_attempts  = 3
+retry_delay_seconds = 5
+
+# ========================================
+# CHUNKING CONFIGURATION
+# ========================================
 
 chunk_num_tokens    = 512
 chunk_min_size      = 256
 chunk_token_overlap = 128
 
-provision_load_testing = false
-deploy_vm              = false
-vm_size                = "Standard_D4s_v3"
-vm_admin_username      = "azureuser"
+# ========================================
+# NETWORK CONFIGURATION (optional)
+# ========================================
 
-deployment_tags = {
+enable_vnet_integration = true
+vnet_subnet_id          = "/subscriptions/e822a44e-1b4b-4e02-b27b-b8f58ffadd7b/resourceGroups/rg-gptragztachat/providers/Microsoft.Network/virtualNetworks/aivnet0-pttroylcn4av2/subnets/app-int-subnet"
+
+# ========================================
+# TAGS
+# ========================================
+
+tags = {
   environment = "production"
-  project     = "rag-application"
+  project     = "rag-application-aicoe"
   managed_by  = "terraform"
-  imported    = "true"
+  purpose     = "orchestrator-ingestion-functions"
 }

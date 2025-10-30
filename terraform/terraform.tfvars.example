@@ -1,0 +1,250 @@
+# ============================================
+# TERRAFORM COMPASS - INDEPENDENT FUNCTIONS
+# Resource Group: rg-gptragztachat
+# Token: pttroylcn4av2
+# ============================================
+
+# ========================================
+# BASIC CONFIGURATION
+# ========================================
+
+resource_group_name = "rg-gptragztachat"
+location            = "eastus"
+
+# Principal ID for Key Vault access (get with: az ad signed-in-user show --query id -o tsv)
+principal_id = "your-principal-id-here"
+
+# ========================================
+# EXISTING RESOURCES (from main infrastructure)
+# ========================================
+
+# Existing App Service Plan
+app_service_plan_name = "appplan0-pttroylcn4av2"
+
+# Existing Storage Account (main storage for documents)
+storage_account_name = "strag0pttroylcn4av2"
+
+# Existing Cosmos DB Account
+cosmos_account_name = "dbgpt0-pttroylcn4av2"
+
+# Existing Azure AI Search Service
+search_service_name = "srch-pttroylcn4av2"
+
+# Existing Azure OpenAI Service
+openai_service_name = "ai0-pttroylcn4av2"
+
+# ========================================
+# NEW RESOURCES (will be created)
+# ========================================
+
+# New Key Vault for the Compass functions
+key_vault_name = "kv-compass-func-001"
+
+# Orchestrator Function App
+orchestrator_function_name = "func-orch-compass-001"
+orchestrator_storage_name  = "storchcompass001"
+
+# Data Ingestion Function App
+ingestion_function_name = "func-ingest-compass-001"
+ingestion_storage_name  = "stingestcompass001"
+
+# ========================================
+# RUNTIME CONFIGURATION
+# ========================================
+
+functions_runtime         = "python"
+functions_runtime_version = "3.11"
+python_version            = "3.11"
+
+# ========================================
+# ORCHESTRATOR CONFIGURATION
+# ========================================
+
+# API Configuration
+orchestrator_api_prefix  = "/api"
+orchestrator_api_title   = "Orchestrator API"
+orchestrator_api_version = "1.0.0"
+
+# CORS Configuration
+orchestrator_cors_origins = "*"
+orchestrator_enable_cors  = "true"
+
+# Chat History Configuration
+orchestrator_enable_history            = "true"
+orchestrator_cosmos_history_collection = "ChatHistory"
+orchestrator_cosmos_history_database   = "YamahaSearchAPI"
+orchestrator_max_history_messages      = "10"
+
+# Search Configuration
+orchestrator_default_top_k          = "5"
+orchestrator_max_top_k              = "20"
+orchestrator_search_score_threshold = "0.7"
+
+# LLM Configuration
+orchestrator_temperature         = "0.7"
+orchestrator_max_tokens_response = "1000"
+
+# Logging Configuration
+orchestrator_log_level                   = "INFO"
+orchestrator_http_logging_retention_days = "3"
+
+# Runtime Configuration
+orchestrator_websites_port              = "8000"
+orchestrator_container_start_time_limit = "600"
+orchestrator_enable_app_service_storage = "false"
+orchestrator_xdg_cache_home             = "/tmp/.cache"
+
+# Security Configuration
+orchestrator_use_keyvault        = "true"
+orchestrator_use_managed_identity = "true"
+
+# Environment Configuration
+orchestrator_environment        = "azure"
+orchestrator_messages_language  = "en"
+
+# ========================================
+# MONITORING (get from existing resources)
+# ========================================
+
+# Application Insights Connection String
+# Get with: az monitor app-insights component show --app appins0-pttroylcn4av2 --resource-group rg-gptragztachat --query connectionString -o tsv
+app_insights_connection_string = "InstrumentationKey=xxx;IngestionEndpoint=https://eastus-8.in.applicationinsights.azure.com/;LiveEndpoint=https://eastus.livediagnostics.monitor.azure.com/"
+
+# Application Insights Instrumentation Key
+# Get with: az monitor app-insights component show --app appins0-pttroylcn4av2 --resource-group rg-gptragztachat --query instrumentationKey -o tsv
+app_insights_instrumentation_key = "your-instrumentation-key-here"
+
+# ========================================
+# AZURE OPENAI CONFIGURATION
+# ========================================
+
+# OpenAI API Configuration
+openai_api_version = "2024-08-01-preview"
+
+# Deployment Names (from existing OpenAI service)
+chat_deployment_name      = "chat"
+embedding_deployment_name = "text-embedding-3-large"
+
+# Model Configuration (reference)
+# chat_gpt_model_name = "gpt-4"
+# chat_gpt_model_version = "turbo-2024-04-09"
+# embedding_model_name = "text-embedding-ada-002"
+# embedding_vector_size = 3072
+
+# ========================================
+# COSMOS DB CONFIGURATION
+# ========================================
+
+# Cosmos DB for Data Ingestion
+cosmos_ingestion_database_name   = "YamahaIndexing"
+cosmos_ingestion_collection_name = "ProcessingJobs"
+
+# Cosmos DB for Chat History (from existing infrastructure)
+# azure_cosmos_database_name = "conversations"
+# azure_cosmos_container_name = "conversations"
+
+# ========================================
+# AZURE AI SEARCH CONFIGURATION
+# ========================================
+
+# Search Index Configuration
+search_index_name   = "yamaha-manuals-index"
+search_index_suffix = ""
+search_api_version  = "2024-07-01"
+
+# Search Behavior Configuration (reference)
+# search_semantic_search = "free"
+# use_semantic_reranking = false
+# retrieval_approach = "hybrid"
+
+# ========================================
+# STORAGE CONFIGURATION
+# ========================================
+
+# Storage Containers
+image_container_name = "yamaha-poc"
+
+# Storage Containers (from existing infrastructure)
+# azure_storage_container = "documents"
+# storage_images_container = "documents-images"
+
+# ========================================
+# IMAGE PROCESSING CONFIGURATION
+# ========================================
+
+# Queue Configuration
+image_processing_queue_name = "image-processing-queue"
+
+# Image Processing Settings
+image_storage_format = "JPEG"
+image_jpeg_quality   = 60
+image_max_dimension  = 800
+
+# ========================================
+# TEXT PROCESSING CONFIGURATION
+# ========================================
+
+# Queue Configuration
+text_processing_queue_name = "text-processing-queue"
+
+# ========================================
+# APPLICATION CONFIGURATION
+# ========================================
+
+# Application Versioning
+ingestion_app_version = "1.0.0"
+environment           = "production"
+
+# ========================================
+# FEATURE FLAGS
+# ========================================
+
+enable_auto_indexing     = true
+enable_image_extraction  = true
+enable_vector_search     = true
+enable_telemetry         = true
+warn_on_missing_metadata = true
+
+# ========================================
+# RETRY CONFIGURATION
+# ========================================
+
+max_retry_attempts  = 3
+retry_delay_seconds = 5
+
+# ========================================
+# CHUNKING CONFIGURATION
+# ========================================
+
+chunk_num_tokens    = 512
+chunk_min_size      = 256
+chunk_token_overlap = 128
+
+# ========================================
+# NETWORK CONFIGURATION
+# ========================================
+
+# Network Isolation (optional - set to true to enable VNet integration)
+enable_vnet_integration = false
+# network_isolation = true
+
+# VNet Subnet ID (uncomment and set if enable_vnet_integration = true)
+# vnet_subnet_id = "/subscriptions/e822a44e-1b4b-4e02-b27b-b8f58ffadd7b/resourceGroups/rg-gptragztachat/providers/Microsoft.Network/virtualNetworks/aivnet0-pttroylcn4av2/subnets/app-integration-subnet"
+
+# VNet Configuration (reference - from existing infrastructure)
+# vnet_address = "10.0.0.0/23"
+# ai_subnet_prefix = "10.0.0.0/26"
+# app_integration_subnet_prefix = "10.0.0.128/26"
+# app_service_subnet_prefix = "10.0.0.192/26"
+
+# ========================================
+# TAGS
+# ========================================
+
+tags = {
+  environment = "production"
+  project     = "rag-application-compass"
+  managed_by  = "terraform"
+  purpose     = "independent-functions"
+  component   = "compass-functions"
+}

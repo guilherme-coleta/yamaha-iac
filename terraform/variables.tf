@@ -1,335 +1,450 @@
-# Core Variables
-variable "environment_name" {
-  description = "Environment name used as a tag for all resources"
+# ========================================
+# BASIC CONFIGURATION
+# ========================================
+
+variable "resource_group_name" {
+  description = "Name of the existing resource group"
   type        = string
 }
 
 variable "location" {
-  description = "Primary location for all resources"
+  description = "Azure region for the resources"
   type        = string
   default     = "eastus"
 }
 
-variable "resource_group_name" {
-  description = "Name of the resource group. Auto-generated if empty"
-  type        = string
-  default     = ""
-}
-
-variable "principal_id" {
-  description = "Principal ID for RBAC assignments"
-  type        = string
-}
-
-variable "deployment_tags" {
-  description = "Additional tags to apply to all resources"
+variable "tags" {
+  description = "Tags to apply to resources"
   type        = map(string)
   default     = {}
 }
 
-# Network Configuration
-variable "network_isolation" {
-  description = "Enable network isolation with VNet and private endpoints"
-  type        = bool
-  default     = false
+# ========================================
+# RBAC CONFIGURATION
+# ========================================
+
+variable "principal_id" {
+  description = "Principal ID of the user/service principal for Key Vault access"
+  type        = string
 }
 
-variable "vnet_name" {
-  description = "Name of the virtual network"
+# ========================================
+# LOG ANALYTICS WORKSPACE CONFIGURATION
+# ========================================
+
+variable "log_analytics_workspace_id" {
+  description = "Existing Log Analytics Workspace ID (optional). If not provided, a new workspace will be created."
   type        = string
   default     = ""
 }
 
-variable "vnet_address" {
-  description = "Address space for the virtual network"
+# ========================================
+# EXISTING RESOURCES
+# ========================================
+
+variable "app_service_plan_name" {
+  description = "Name of the existing App Service Plan"
   type        = string
-  default     = "10.0.0.0/23"
 }
 
-variable "ai_subnet_prefix" {
-  description = "Address prefix for AI subnet"
+variable "key_vault_name" {
+  description = "Name for the new Key Vault (will be created)"
   type        = string
-  default     = "10.0.0.0/26"
+
+  validation {
+    condition     = can(regex("^[a-zA-Z0-9-]{3,24}$", var.key_vault_name))
+    error_message = "Key Vault name must be 3-24 characters, alphanumeric and hyphens only."
+  }
 }
 
-variable "app_integration_subnet_prefix" {
-  description = "Address prefix for app integration subnet"
+variable "storage_account_name" {
+  description = "Name of the existing Storage Account (for documents)"
   type        = string
-  default     = "10.0.0.128/26"
 }
 
-variable "app_service_subnet_prefix" {
-  description = "Address prefix for app service subnet"
+variable "cosmos_account_name" {
+  description = "Name of the existing Cosmos DB account"
   type        = string
-  default     = "10.0.0.192/26"
 }
 
-variable "database_subnet_prefix" {
-  description = "Address prefix for database subnet"
+variable "search_service_name" {
+  description = "Name of the existing Azure AI Search service"
   type        = string
-  default     = "10.0.1.0/26"
 }
 
-variable "bastion_subnet_prefix" {
-  description = "Address prefix for bastion subnet"
+variable "openai_service_name" {
+  description = "Name of the existing Azure OpenAI service"
   type        = string
-  default     = "10.0.0.64/26"
 }
 
-# Azure OpenAI Configuration
-variable "chat_gpt_deployment_name" {
-  description = "Name of the ChatGPT deployment"
+variable "ai_services_name" {
+  description = "Name of the existing Azure AI Services (for Document Intelligence)"
   type        = string
-  default     = "chat"
 }
 
-variable "chat_gpt_model_name" {
-  description = "Model name for ChatGPT"
+# ========================================
+# NEW FUNCTION APPS CONFIGURATION
+# ========================================
+
+variable "orchestrator_function_name" {
+  description = "Name for the new Orchestrator Function App"
   type        = string
-  default     = "gpt-4"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]{2,60}$", var.orchestrator_function_name))
+    error_message = "Function app name must be 2-60 characters, lowercase alphanumeric and hyphens only."
+  }
 }
 
-variable "chat_gpt_model_version" {
-  description = "Model version for ChatGPT"
+variable "ingestion_function_name" {
+  description = "Name for the new Data Ingestion Function App"
   type        = string
-  default     = "turbo-2024-04-09"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]{2,60}$", var.ingestion_function_name))
+    error_message = "Function app name must be 2-60 characters, lowercase alphanumeric and hyphens only."
+  }
 }
 
-variable "chat_gpt_model_deployment_type" {
-  description = "GPT model deployment type (Standard, ProvisionedManaged, GlobalStandard)"
+variable "orchestrator_storage_name" {
+  description = "Name for the Orchestrator Function's storage account"
   type        = string
-  default     = "GlobalStandard"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]{3,24}$", var.orchestrator_storage_name))
+    error_message = "Storage account name must be 3-24 characters, lowercase alphanumeric only."
+  }
 }
 
-variable "chat_gpt_model_capacity" {
-  description = "Model capacity for ChatGPT"
-  type        = number
-  default     = 40
-}
-
-variable "embedding_deployment_name" {
-  description = "Name of the embedding deployment"
+variable "ingestion_storage_name" {
+  description = "Name for the Data Ingestion Function's storage account"
   type        = string
-  default     = "embedding"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]{3,24}$", var.ingestion_storage_name))
+    error_message = "Storage account name must be 3-24 characters, lowercase alphanumeric only."
+  }
 }
 
-variable "embedding_model_name" {
-  description = "Model name for embeddings"
+# ========================================
+# RUNTIME CONFIGURATION
+# ========================================
+
+variable "python_version" {
+  description = "Python version for the function apps"
   type        = string
-  default     = "text-embedding-ada-002"
+  default     = "3.11"
+
+  validation {
+    condition     = contains(["3.8", "3.9", "3.10", "3.11", "3.12"], var.python_version)
+    error_message = "Python version must be one of: 3.8, 3.9, 3.10, 3.11, 3.12"
+  }
 }
 
-variable "embedding_model_version" {
-  description = "Model version for embeddings"
+# ========================================
+# ORCHESTRATOR SPECIFIC CONFIGURATION
+# ========================================
+
+variable "orchestrator_api_prefix" {
+  description = "API prefix for orchestrator"
   type        = string
-  default     = "2"
+  default     = "/api"
 }
 
-variable "embedding_model_capacity" {
-  description = "Model capacity for embeddings"
-  type        = number
-  default     = 40
-}
-
-variable "embedding_deployment_type" {
-  description = "Embeddings model deployment type (Standard, ProvisionedManaged)"
+variable "orchestrator_api_title" {
+  description = "API title for orchestrator"
   type        = string
-  default     = "Standard"
+  default     = "Yamaha Search API"
 }
 
-variable "embedding_vector_size" {
-  description = "Vector embeddings size (1536 for ada-002, 3072 for text-embedding-3-large)"
-  type        = number
-  default     = 3072
+variable "orchestrator_api_version" {
+  description = "API version for orchestrator"
+  type        = string
+  default     = "1.0.1"
 }
+
+variable "orchestrator_cors_origins" {
+  description = "CORS origins for orchestrator"
+  type        = string
+  default     = "*"
+}
+
+variable "orchestrator_enable_cors" {
+  description = "Enable CORS for orchestrator"
+  type        = string
+  default     = "true"
+}
+
+variable "orchestrator_enable_history" {
+  description = "Enable chat history for orchestrator"
+  type        = string
+  default     = "true"
+}
+
+variable "orchestrator_cosmos_history_collection" {
+  description = "Cosmos DB collection name for chat history"
+  type        = string
+  default     = "ChatHistory"
+}
+
+variable "orchestrator_cosmos_history_database" {
+  description = "Cosmos DB database name for chat history"
+  type        = string
+  default     = "YamahaSearchAPI"
+}
+
+variable "orchestrator_default_top_k" {
+  description = "Default top K results for search"
+  type        = string
+  default     = "5"
+}
+
+variable "orchestrator_max_top_k" {
+  description = "Maximum top K results for search"
+  type        = string
+  default     = "20"
+}
+
+variable "orchestrator_search_score_threshold" {
+  description = "Search score threshold"
+  type        = string
+  default     = "0.7"
+}
+
+variable "orchestrator_temperature" {
+  description = "Temperature for LLM responses"
+  type        = string
+  default     = "0.7"
+}
+
+variable "orchestrator_max_tokens_response" {
+  description = "Maximum tokens for response"
+  type        = string
+  default     = "1000"
+}
+
+variable "orchestrator_max_history_messages" {
+  description = "Maximum history messages to keep"
+  type        = string
+  default     = "10"
+}
+
+variable "orchestrator_log_level" {
+  description = "Log level for orchestrator"
+  type        = string
+  default     = "INFO"
+}
+
+variable "orchestrator_websites_port" {
+  description = "Port for orchestrator web app"
+  type        = string
+  default     = "8000"
+}
+
+variable "orchestrator_http_logging_retention_days" {
+  description = "HTTP logging retention days"
+  type        = string
+  default     = "3"
+}
+
+variable "orchestrator_container_start_time_limit" {
+  description = "Container start time limit in seconds"
+  type        = string
+  default     = "600"
+}
+
+variable "orchestrator_use_keyvault" {
+  description = "Use Key Vault for secrets"
+  type        = string
+  default     = "true"
+}
+
+variable "orchestrator_use_managed_identity" {
+  description = "Use managed identity for authentication"
+  type        = string
+  default     = "true"
+}
+
+variable "orchestrator_environment" {
+  description = "Environment name"
+  type        = string
+  default     = "azure"
+}
+
+variable "orchestrator_enable_app_service_storage" {
+  description = "Enable app service storage"
+  type        = string
+  default     = "false"
+}
+
+variable "orchestrator_xdg_cache_home" {
+  description = "XDG cache home directory"
+  type        = string
+  default     = "/tmp/.cache"
+}
+
+# ========================================
+# AZURE OPENAI CONFIGURATION
+# ========================================
 
 variable "openai_api_version" {
   description = "Azure OpenAI API version"
   type        = string
-  default     = "2024-10-21"
+  default     = "2024-08-01-preview"
 }
 
-variable "chat_gpt_llm_monitoring" {
-  description = "Enable LLM monitoring to generate conversation metrics"
+variable "chat_deployment_name" {
+  description = "Azure OpenAI chat model deployment name"
+  type        = string
+  default     = "chat"
+}
+
+variable "embedding_deployment_name" {
+  description = "Azure OpenAI embedding model deployment name"
+  type        = string
+  default     = "text-embedding"
+}
+
+# ========================================
+# COSMOS DB CONFIGURATION - INGESTION
+# ========================================
+
+variable "cosmos_ingestion_database_name" {
+  description = "Cosmos DB database name for ingestion"
+  type        = string
+  default     = "YamahaIndexing"
+}
+
+variable "cosmos_ingestion_collection_name" {
+  description = "Cosmos DB collection name for ingestion jobs"
+  type        = string
+  default     = "ProcessingJobs"
+}
+
+# ========================================
+# AZURE AI SEARCH CONFIGURATION
+# ========================================
+
+variable "search_index_name" {
+  description = "Azure AI Search index name"
+  type        = string
+  default     = "yamaha-manuals-index"
+}
+
+variable "search_index_suffix" {
+  description = "Azure AI Search index suffix"
+  type        = string
+  default     = ""
+}
+
+# ========================================
+# IMAGE PROCESSING CONFIGURATION
+# ========================================
+
+variable "image_container_name" {
+  description = "Container name for images"
+  type        = string
+  default     = "aicoe-images"
+}
+
+variable "image_storage_format" {
+  description = "Image storage format"
+  type        = string
+  default     = "JPEG"
+}
+
+variable "image_jpeg_quality" {
+  description = "JPEG quality for image compression"
+  type        = number
+  default     = 60
+}
+
+variable "image_max_dimension" {
+  description = "Maximum dimension for images"
+  type        = number
+  default     = 800
+}
+
+# ========================================
+# PROCESSING QUEUE CONFIGURATION
+# ========================================
+
+variable "processing_queue_name" {
+  description = "Queue name for document processing"
+  type        = string
+  default     = "ingest-aicoe-processing"
+}
+
+# ========================================
+# APPLICATION CONFIGURATION
+# ========================================
+
+variable "ingestion_app_version" {
+  description = "Application version for ingestion function"
+  type        = string
+  default     = "1.0.0"
+}
+
+variable "environment" {
+  description = "Environment name"
+  type        = string
+  default     = "production"
+}
+
+# ========================================
+# FEATURE FLAGS
+# ========================================
+
+variable "enable_auto_indexing" {
+  description = "Enable automatic indexing"
   type        = bool
   default     = true
 }
 
-variable "doc_intelligence_api_version" {
-  description = "Document Intelligence API version"
-  type        = string
-  default     = "2024-11-30"
-}
-
-# AI Search Configuration
-variable "azure_search_sku" {
-  description = "AI Search SKU"
-  type        = string
-  default     = "standard"
-}
-
-variable "search_semantic_search" {
-  description = "Enable semantic search"
-  type        = string
-  default     = "free"
-}
-
-variable "search_analyzer_name" {
-  description = "Analyzer language used by Azure Search (standard, en.microsoft, pt-Br.microsoft, es.microsoft)"
-  type        = string
-  default     = "standard"
-}
-
-variable "use_semantic_reranking" {
-  description = "Use semantic reranking on top of search results"
+variable "enable_image_extraction" {
+  description = "Enable image extraction"
   type        = bool
-  default     = false
+  default     = true
 }
 
-variable "search_index_name" {
-  description = "Search index name"
-  type        = string
-  default     = "ragindex"
-}
-
-variable "search_api_version" {
-  description = "Azure AI Search API version"
-  type        = string
-  default     = "2024-07-01"
-}
-
-variable "search_index_interval" {
-  description = "Frequency of search reindexing (PT5M = 5min, PT1H = 1hour, P1D = 1day)"
-  type        = string
-  default     = "PT1H"
-}
-
-variable "search_use_managed_identity" {
-  description = "Use Search Service Managed Identity to connect to data ingestion"
+variable "enable_vector_search" {
+  description = "Enable vector search"
   type        = bool
-  default     = false
+  default     = true
 }
 
-variable "retrieval_approach" {
-  description = "Retrieval approach: term, vector, hybrid, or oyd (on-your-data)"
-  type        = string
-  default     = "hybrid"
-  validation {
-    condition     = contains(["term", "vector", "hybrid", "oyd"], var.retrieval_approach)
-    error_message = "Retrieval approach must be one of: term, vector, hybrid, oyd"
-  }
-}
-
-# Storage Configuration
-variable "azure_storage_container" {
-  description = "Name of the storage container"
-  type        = string
-  default     = "documents"
-}
-
-variable "storage_images_container" {
-  description = "Name of the storage images container"
-  type        = string
-  default     = "documents-images"
-}
-
-variable "storage_nl2sql_container" {
-  description = "Name of the nl2sql storage container"
-  type        = string
-  default     = "nl2sql"
-}
-
-variable "storage_account_name" {
-  description = "Custom storage account name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-# Cosmos DB Configuration
-variable "azure_cosmos_database_name" {
-  description = "Name of the Cosmos DB database"
-  type        = string
-  default     = "conversations"
-}
-
-variable "azure_cosmos_container_name" {
-  description = "Name of the Cosmos DB container"
-  type        = string
-  default     = "conversations"
-}
-
-variable "azure_cosmos_datasource_container_name" {
-  description = "Name of the Cosmos DB datasources container"
-  type        = string
-  default     = "datasources"
-}
-
-# Function Apps Configuration
-variable "orchestrator_function_name" {
-  description = "Name of the orchestrator function app"
-  type        = string
-  default     = ""
-}
-
-variable "data_ingestion_function_name" {
-  description = "Name of the data ingestion function app"
-  type        = string
-  default     = ""
-}
-
-variable "functions_runtime" {
-  description = "Runtime for function apps"
-  type        = string
-  default     = "python"
-}
-
-variable "functions_runtime_version" {
-  description = "Runtime version for function apps"
-  type        = string
-  default     = "3.11"
-}
-
-# App Service Configuration
-variable "app_service_sku_name" {
-  description = "SKU for App Service Plan"
-  type        = string
-  default     = "P1v3"
-}
-
-# Load Testing Configuration
-variable "provision_load_testing" {
-  description = "Enable Azure Load Testing resource"
+variable "enable_telemetry" {
+  description = "Enable telemetry"
   type        = bool
-  default     = false
+  default     = true
 }
 
-# VM Configuration
-variable "deploy_vm" {
-  description = "Deploy Data Science VM with Bastion"
+variable "warn_on_missing_metadata" {
+  description = "Warn on missing metadata"
   type        = bool
-  default     = false
+  default     = true
 }
 
-variable "vm_size" {
-  description = "Size of the VM"
-  type        = string
-  default     = "Standard_D4s_v3"
+# ========================================
+# RETRY CONFIGURATION
+# ========================================
+
+variable "max_retry_attempts" {
+  description = "Maximum retry attempts"
+  type        = number
+  default     = 3
 }
 
-variable "vm_admin_username" {
-  description = "Admin username for the VM"
-  type        = string
-  default     = "azureuser"
+variable "retry_delay_seconds" {
+  description = "Delay between retry attempts in seconds"
+  type        = number
+  default     = 5
 }
 
-variable "vm_admin_password" {
-  description = "Admin password for the VM"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
+# ========================================
+# CHUNKING CONFIGURATION
+# ========================================
 
-# Document Processing Configuration
 variable "chunk_num_tokens" {
   description = "Number of tokens per chunk"
   type        = number
@@ -337,7 +452,7 @@ variable "chunk_num_tokens" {
 }
 
 variable "chunk_min_size" {
-  description = "Minimum size of chunks"
+  description = "Minimum chunk size"
   type        = number
   default     = 256
 }
@@ -348,343 +463,28 @@ variable "chunk_token_overlap" {
   default     = 128
 }
 
-# Language and Speech Configuration
-variable "orchestrator_messages_language" {
-  description = "Language used when orchestrator sends error messages to the UX"
-  type        = string
-  default     = "en"
-}
+# ========================================
+# NETWORK CONFIGURATION
+# ========================================
 
-variable "speech_recognition_language" {
-  description = "Language used for speech recognition in the frontend (e.g., en-US, pt-BR, es-ES)"
-  type        = string
-  default     = "en-US"
-}
-
-variable "speech_synthesis_language" {
-  description = "Language used for speech synthesis in the frontend (e.g., en-US, pt-BR, es-ES)"
-  type        = string
-  default     = "en-US"
-}
-
-variable "speech_synthesis_voice_name" {
-  description = "Voice used for speech synthesis (e.g., en-US-RyanMultilingualNeural, pt-BR-FranciscaNeural)"
-  type        = string
-  default     = "en-US-RyanMultilingualNeural"
-}
-
-variable "app_service_runtime_version" {
-  description = "Python runtime version for App Service (3.10, 3.11, 3.12)"
-  type        = string
-  default     = "3.12"
-}
-
-# Reuse Existing Resources
-variable "reuse_aoai" {
-  description = "Reuse existing Azure OpenAI resource"
+variable "enable_vnet_integration" {
+  description = "Enable VNet integration for the function apps"
   type        = bool
   default     = false
 }
 
-variable "existing_aoai_resource_group" {
-  description = "Resource group of existing Azure OpenAI"
+variable "vnet_subnet_id" {
+  description = "Subnet ID for VNet integration"
   type        = string
-  default     = ""
+  default     = null
 }
 
-variable "existing_aoai_name" {
-  description = "Name of existing Azure OpenAI"
-  type        = string
-  default     = ""
-}
+# ========================================
+# STORAGE CONTAINERS
+# ========================================
 
-variable "reuse_search" {
-  description = "Reuse existing AI Search resource"
-  type        = bool
-  default     = false
+variable "storage_containers" {
+  description = "List of storage containers for document processing"
+  type        = list(string)
+  default     = ["marine-service-manual", "marine-user-manual"]
 }
-
-variable "existing_search_resource_group" {
-  description = "Resource group of existing AI Search"
-  type        = string
-  default     = ""
-}
-
-variable "existing_search_name" {
-  description = "Name of existing AI Search"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_storage" {
-  description = "Reuse existing Storage Account"
-  type        = bool
-  default     = false
-}
-
-variable "existing_storage_resource_group" {
-  description = "Resource group of existing Storage Account"
-  type        = string
-  default     = ""
-}
-
-variable "existing_storage_name" {
-  description = "Name of existing Storage Account"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_cosmos" {
-  description = "Reuse existing Cosmos DB"
-  type        = bool
-  default     = false
-}
-
-variable "existing_cosmos_resource_group" {
-  description = "Resource group of existing Cosmos DB"
-  type        = string
-  default     = ""
-}
-
-variable "existing_cosmos_name" {
-  description = "Name of existing Cosmos DB"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_keyvault" {
-  description = "Reuse existing Key Vault"
-  type        = bool
-  default     = false
-}
-
-variable "existing_keyvault_resource_group" {
-  description = "Resource group of existing Key Vault"
-  type        = string
-  default     = ""
-}
-
-variable "existing_keyvault_name" {
-  description = "Name of existing Key Vault"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_vnet" {
-  description = "Reuse existing Virtual Network"
-  type        = bool
-  default     = false
-}
-
-variable "existing_vnet_resource_group" {
-  description = "Resource group of existing VNet"
-  type        = string
-  default     = ""
-}
-
-variable "existing_vnet_name" {
-  description = "Name of existing VNet"
-  type        = string
-  default     = ""
-}
-
-# Additional Reuse Options
-variable "reuse_app_service_plan" {
-  description = "Reuse existing App Service Plan"
-  type        = bool
-  default     = false
-}
-
-variable "existing_app_service_plan_resource_group" {
-  description = "Resource group of existing App Service Plan"
-  type        = string
-  default     = ""
-}
-
-variable "existing_app_service_plan_name" {
-  description = "Name of existing App Service Plan"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_app_service" {
-  description = "Reuse existing App Service"
-  type        = bool
-  default     = false
-}
-
-variable "existing_app_service_resource_group" {
-  description = "Resource group of existing App Service"
-  type        = string
-  default     = ""
-}
-
-variable "existing_app_service_name" {
-  description = "Name of existing App Service"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_orchestrator_function" {
-  description = "Reuse existing Orchestrator Function App"
-  type        = bool
-  default     = false
-}
-
-variable "existing_orchestrator_function_resource_group" {
-  description = "Resource group of existing Orchestrator Function"
-  type        = string
-  default     = ""
-}
-
-variable "existing_orchestrator_function_name" {
-  description = "Name of existing Orchestrator Function"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_data_ingestion_function" {
-  description = "Reuse existing Data Ingestion Function App"
-  type        = bool
-  default     = false
-}
-
-variable "existing_data_ingestion_function_resource_group" {
-  description = "Resource group of existing Data Ingestion Function"
-  type        = string
-  default     = ""
-}
-
-variable "existing_data_ingestion_function_name" {
-  description = "Name of existing Data Ingestion Function"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_orchestrator_storage" {
-  description = "Reuse existing Orchestrator Function Storage Account"
-  type        = bool
-  default     = false
-}
-
-variable "existing_orchestrator_storage_resource_group" {
-  description = "Resource group of existing Orchestrator Storage"
-  type        = string
-  default     = ""
-}
-
-variable "existing_orchestrator_storage_name" {
-  description = "Name of existing Orchestrator Storage"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_data_ingestion_storage" {
-  description = "Reuse existing Data Ingestion Function Storage Account"
-  type        = bool
-  default     = false
-}
-
-variable "existing_data_ingestion_storage_resource_group" {
-  description = "Resource group of existing Data Ingestion Storage"
-  type        = string
-  default     = ""
-}
-
-variable "existing_data_ingestion_storage_name" {
-  description = "Name of existing Data Ingestion Storage"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_app_insights" {
-  description = "Reuse existing Application Insights"
-  type        = bool
-  default     = false
-}
-
-variable "existing_app_insights_resource_group" {
-  description = "Resource group of existing Application Insights"
-  type        = string
-  default     = ""
-}
-
-variable "existing_app_insights_name" {
-  description = "Name of existing Application Insights"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_log_analytics" {
-  description = "Reuse existing Log Analytics Workspace"
-  type        = bool
-  default     = false
-}
-
-variable "existing_log_analytics_resource_id" {
-  description = "Resource ID of existing Log Analytics Workspace"
-  type        = string
-  default     = ""
-}
-
-variable "reuse_ai_services" {
-  description = "Reuse existing AI Services (multi-service account)"
-  type        = bool
-  default     = false
-}
-
-variable "existing_ai_services_resource_group" {
-  description = "Resource group of existing AI Services"
-  type        = string
-  default     = ""
-}
-
-variable "existing_ai_services_name" {
-  description = "Name of existing AI Services"
-  type        = string
-  default     = ""
-}
-
-# Additional Resource Names
-variable "key_vault_name" {
-  description = "Custom Key Vault name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "openai_service_name" {
-  description = "Custom Azure OpenAI service name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "ai_services_name" {
-  description = "Custom AI Services multi-service name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "search_service_name" {
-  description = "Custom AI Search service name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "cosmos_account_name" {
-  description = "Custom Cosmos DB account name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "app_service_name" {
-  description = "Custom App Service name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
-variable "app_service_plan_name" {
-  description = "Custom App Service Plan name (auto-generated if empty)"
-  type        = string
-  default     = ""
-}
-
